@@ -44,7 +44,12 @@ def from_page(soup, base, selector):
     for a in soup.select(selector or "a[href]"):
         title = " ".join(a.get_text(" ", strip=True).split())
         link = urljoin(base, a.get("href", "")).split("#")[0]
-        if len(title) < 30:  # "Read more" links: use the heading beside them
+        more = title.lower().startswith("read more")
+        if more:  # the headline is the nearest heading above the link
+            head = a.find_previous(["h1", "h2", "h3", "h4"])
+            if head:
+                title = " ".join(head.get_text(" ", strip=True).split())
+        elif len(title) < 30:
             box = a.find_parent(["article", "li"])
             head = box.find(["h1", "h2", "h3", "h4"]) if box else None
             if head:
@@ -53,8 +58,8 @@ def from_page(soup, base, selector):
         if link in seen or link.rstrip("/") == base.rstrip("/") or not p.scheme.startswith("http"):
             continue
         # Without a selector, keep only links that look like articles
-        if not selector and (p.netloc.removeprefix("www.") != host or len(title) < 30
-                             or len(title.split()) < 5 or not re.search(r"\d|[-_]|\.pdf", p.path)):
+        if not selector and (p.netloc.removeprefix("www.") != host or (not more and (len(title) < 30
+                             or len(title.split()) < 5)) or not re.search(r"\d|[-_]|\.pdf", p.path)):
             continue
         seen.add(link)
         out.append((title[:220], link, None))
