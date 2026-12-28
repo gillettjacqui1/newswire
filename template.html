@@ -18,6 +18,7 @@ a:visited{color:var(--dim)}small,summary{color:var(--dim);display:block}li a{fon
 <select id="src" aria-label="Source"><option value="">All sources</option></select>
 <label><input id="only" type="checkbox"> New since last visit</label></p>
 <main id="list"></main>
+<p><button id="more" type="button" style="font:inherit;padding:.5rem 1rem">Show older</button></p>
 <details><summary id="health"></summary><ul id="status"></ul></details>
 <script>
 const D=__DATA__,$=id=>document.getElementById(id);
@@ -25,16 +26,19 @@ let last=0;try{last=+localStorage.lastVisit||0;localStorage.lastVisit=D.built}ca
 const el=(t,x)=>{const n=document.createElement(t);if(x)n.textContent=x;return n};
 const fmt=s=>new Date(s*1000).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 for(const [id,k] of [['cat','cat'],['src','source']])for(const v of [...new Set(D.rows.map(r=>r[k]))].sort())$(id).append(new Option(v,v));
+let shown=300;
 function draw(){
  const q=$('q').value.toLowerCase(),rows=D.rows.filter(r=>(!q||r.title.toLowerCase().includes(q))&&(!$('cat').value||r.cat===$('cat').value)&&(!$('src').value||r.source===$('src').value)&&(!$('only').checked||(last&&r.first>last)));
- $('list').replaceChildren(...rows.slice(0,300).map(r=>{const n=el('article'),a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener';
+ $('list').replaceChildren(...rows.slice(0,shown).map(r=>{const n=el('article'),a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener';
   if(last&&r.first>last)n.className='new';
   n.append(a,el('small',r.source+(r.when?', '+fmt(r.when):'')));return n}));
  if(!rows.length)$('list').append(el('p','Nothing matches. Clear the filters or check back after the next update.'));
+ $('more').hidden=rows.length<=shown;
 }
 $('built').textContent='Last checked '+fmt(D.built);
 $('health').textContent=D.status.filter(s=>s[2]==='failed').length+' of '+D.status.length+' sources returned nothing (show all)';
 const how={feed:'RSS',page:'read from page',google:'via Google News',failed:'FAILED'};
 for(const s of [...D.status].sort((a,b)=>(b[2]==='failed')-(a[2]==='failed'))){const li=el('li'),a=el('a',s[0]);a.href=s[1];li.append(a,': '+how[s[2]]+', '+s[3]+' items');$('status').append(li)}
-for(const i of ['q','cat','src','only'])$(i).addEventListener('input',draw);draw();
+for(const i of ['q','cat','src','only'])$(i).addEventListener('input',()=>{shown=300;draw()});
+$('more').onclick=()=>{shown+=300;draw()};draw();
 </script></html>
