@@ -9,6 +9,18 @@ from bs4 import BeautifulSoup
 UA = {"User-Agent": "Mozilla/5.0 (compatible; PersonalNewsMonitor/1.0)"}
 NOW = int(time.time())
 
+# Known feeds for topic pages
+FEEDS = {"Guardian Australia": "https://www.theguardian.com/australia-news/australian-politics/rss"}
+POLITICS = "(politics OR parliament OR government OR election)"
+
+def topic(src):
+    """Extra words that keep the Google News backup on topic for general outlets."""
+    if src["category"] == "International Media" or src["name"] == "World Socialist Website":
+        return "Australia"
+    if src["category"] == "Mainstream & National Media":
+        return POLITICS
+    return ""
+
 def get(url):
     r = requests.get(url, headers=UA, timeout=25)
     r.raise_for_status()
@@ -25,26 +37,31 @@ def from_feed(url):
 
 def from_page(soup, base, selector):
     if not selector:
-        for tag in soup(["nav", "header", "footer", "aside", "form"]):
+        for tag in soup(["nav", "footer", "aside"]):
             tag.decompose()
     host = urlsplit(base).netloc.removeprefix("www.")
     out, seen = [], set()
     for a in soup.select(selector or "a[href]"):
         title = " ".join(a.get_text(" ", strip=True).split())
         link = urljoin(base, a.get("href", "")).split("#")[0]
+        if len(title) < 30:  # "Read more" links: use the heading beside them
+            box = a.find_parent(["article", "li"])
+            head = box.find(["h1", "h2", "h3", "h4"]) if box else None
+            if head:
+                title = " ".join(head.get_text(" ", strip=True).split())
         p = urlsplit(link)
         if link in seen or link.rstrip("/") == base.rstrip("/") or not p.scheme.startswith("http"):
             continue
         # Without a selector, keep only links that look like articles
         if not selector and (p.netloc.removeprefix("www.") != host or len(title) < 30
-                             or len(title.split()) < 5 or not re.search(r"\d|-.+-|\.pdf", p.path)):
+                             or len(title.split()) < 5 or not re.search(r"\d|[-_]|\.pdf", p.path)):
             continue
         seen.add(link)
         out.append((title[:220], link, None))
     return out[:30]
 
 def check(src):
-    url, feed, sel = src["url"], src["feed"].strip(), src["selector"].strip()
+    url, feed, sel = src["url"], src["feed"].strip() or FEEDS.get(src["name"], ""), src["selector"].strip()
     try:
         if feed:
             return src, from_feed(feed), "feed"
@@ -60,14 +77,22 @@ def check(src):
             return src, items, "page"
     except Exception as e:
         print(src["name"], "direct failed:", e)
-    try:  # Last resort: Google News search limited to the site
-        host = urlsplit(url).netloc.removeprefix("www.")
-        q = quote_plus(f"site:{host} when:7d")
-        items = from_feed(f"https://news.google.com/rss/search?q={q}&hl=en-AU&gl=AU&ceid=AU:en")
-        if items:
-            return src, items, "google"
-    except Exception as e:
-        print(src["name"], "fallback failed:", e)
+    host = urlsplit(url).netloc.removeprefix("www.")
+    for days in (7, 30):  # Google News search limited to the site
+        try:
+            q = quote_plus(f"site:{host} {topic(src)} when:{days}d")
+            items = from_feed(f"https://news.google.com/rss/search?q={q}&hl=en-AU&gl=AU&ceid=AU:en")
+            if items:
+                return src, items, "google"
+        except Exception as e:
+            print(src["name"], "Google News failed:", e)
+    for path in ("feed/", "rss.xml"):  # Common feed addresses
+        try:
+            items = from_feed(urljoin(url, "/" + path))
+            if items:
+                return src, items, "feed"
+        except Exception:
+            pass
     return src, [], "failed"
 
 def main():
@@ -87,6 +112,8 @@ def main():
             if found:
                 known.add(name)
     items = {k: v for k, v in items.items() if NOW - v["last"] < 30 * 86400}
+    items = {k: v for k, v in items.items()
+             if not k.startswith("https://news.google.com") or v["last"] == NOW}
     json.dump({"items": items, "known": sorted(known)}, open("seen.json", "w"))
     rows = sorted(({"url": k, **v, "when": v["date"] or v["first"]} for k, v in items.items()
                    if k.startswith("http")), key=lambda r: r["when"] or 0, reverse=True)[:2500]
