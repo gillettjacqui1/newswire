@@ -1,0 +1,40 @@
+<!doctype html><html lang="en-AU"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Political newswire</title>
+<style>
+:root{--bg:#f7f9f8;--fg:#14231f;--dim:#586a65;--line:#cfdad6;--acc:#00664f;--new:#ffe9a8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101917;--fg:#e4eeeb;--dim:#96aaa4;--line:#2b3c37;--acc:#62d3b2;--new:#4d4015;color-scheme:dark}}
+body{margin:0 auto;max-width:52rem;padding:1rem;background:var(--bg);color:var(--fg);font:1rem/1.45 system-ui,sans-serif}
+h1{font:700 2rem Georgia,serif;margin:.5rem 0;border-bottom:4px double var(--fg)}
+input,select{font:inherit;padding:.4rem;background:var(--bg);color:var(--fg);border:1px solid var(--line);max-width:100%}
+article{padding:.7rem 0;border-bottom:1px solid var(--line)}
+article.new{background:linear-gradient(90deg,var(--new),transparent)}
+a{color:var(--fg);text-decoration:none;font-weight:600}a:hover{text-decoration:underline;color:var(--acc)}
+a:visited{color:var(--dim)}small,summary{color:var(--dim);display:block}li a{font-weight:400}
+</style>
+<h1>Political newswire</h1><small id="built"></small>
+<p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines">
+<select id="cat" aria-label="Category"><option value="">All categories</option></select>
+<select id="src" aria-label="Source"><option value="">All sources</option></select>
+<label><input id="only" type="checkbox"> New since last visit</label></p>
+<main id="list"></main>
+<details><summary id="health"></summary><ul id="status"></ul></details>
+<script>
+const D=__DATA__,$=id=>document.getElementById(id);
+let last=0;try{last=+localStorage.lastVisit||0;localStorage.lastVisit=D.built}catch(e){}
+const el=(t,x)=>{const n=document.createElement(t);if(x)n.textContent=x;return n};
+const fmt=s=>new Date(s*1000).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+for(const [id,k] of [['cat','cat'],['src','source']])for(const v of [...new Set(D.rows.map(r=>r[k]))].sort())$(id).append(new Option(v,v));
+function draw(){
+ const q=$('q').value.toLowerCase(),rows=D.rows.filter(r=>(!q||r.title.toLowerCase().includes(q))&&(!$('cat').value||r.cat===$('cat').value)&&(!$('src').value||r.source===$('src').value)&&(!$('only').checked||(last&&r.first>last)));
+ $('list').replaceChildren(...rows.slice(0,300).map(r=>{const n=el('article'),a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener';
+  if(last&&r.first>last)n.className='new';
+  n.append(a,el('small',r.source+(r.when?', '+fmt(r.when):'')));return n}));
+ if(!rows.length)$('list').append(el('p','Nothing matches. Clear the filters or check back after the next update.'));
+}
+$('built').textContent='Last checked '+fmt(D.built);
+$('health').textContent=D.status.filter(s=>s[2]==='failed').length+' of '+D.status.length+' sources returned nothing (show all)';
+const how={feed:'RSS',page:'read from page',google:'via Google News',failed:'FAILED'};
+for(const s of [...D.status].sort((a,b)=>(b[2]==='failed')-(a[2]==='failed'))){const li=el('li'),a=el('a',s[0]);a.href=s[1];li.append(a,': '+how[s[2]]+', '+s[3]+' items');$('status').append(li)}
+for(const i of ['q','cat','src','only'])$(i).addEventListener('input',draw);draw();
+</script></html>
